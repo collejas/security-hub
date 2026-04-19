@@ -1,0 +1,59 @@
+name: SCA - pip-audit
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+        description: 'Ambiente (qa/productivo)'
+      base_url:
+        required: true
+        type: string
+        description: 'URL base para las evidencias'
+      python_version:
+        required: false
+        type: string
+        default: '3.11'
+        description: 'Versión de Python'
+
+jobs:
+  pip-audit-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Install pip-audit
+        run: pip install pip-audit
+
+      - name: Run pip-audit
+        run: |
+          pip-audit --format=json --desc > pip-audit.json || true
+
+      - name: Generate metadata
+        run: |
+          cat > metadata.json << 'METADATA'
+          {
+            "fecha": "$(date -Iseconds)",
+            "ambiente": "${{ inputs.environment }}",
+            "urls_evaluadas": ["${{ inputs.base_url }}"],
+            "herramienta": "pip-audit",
+            "version": "$(pip-audit --version 2>/dev/null || echo 'unknown')",
+            "resultado": "ver pip-audit.json para vulnerabilidades"
+          }
+          METADATA
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sca-python-${{ inputs.environment }}
+          path: |
+            pip-audit.json
+            metadata.json
+          retention-days: 90

@@ -1,0 +1,49 @@
+name: SAST - Semgrep
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+        description: 'Ambiente (qa/productivo)'
+      base_url:
+        required: true
+        type: string
+        description: 'URL base para las evidencias'
+
+jobs:
+  semgrep-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: auto
+          output: semgrep.json
+          output_format: json
+
+      - name: Generate metadata
+        run: |
+          cat > metadata.json << 'METADATA'
+          {
+            "fecha": "$(date -Iseconds)",
+            "ambiente": "${{ inputs.environment }}",
+            "urls_evaluadas": ["${{ inputs.base_url }}"],
+            "herramienta": "Semgrep",
+            "version": "$(semgrep --version 2>/dev/null || echo 'unknown')",
+            "resultado": "ver semgrep.json para hallazgos"
+          }
+          METADATA
+
+      - name: Upload JSON artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sast-semgrep-${{ inputs.environment }}
+          path: |
+            semgrep.json
+            metadata.json
+          retention-days: 90

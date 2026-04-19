@@ -1,0 +1,63 @@
+name: DAST - OWASP ZAP
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+        description: 'Ambiente (qa/productivo)'
+      base_url:
+        required: true
+        type: string
+        description: 'URL base para las evidencias'
+      scan_duration:
+        required: false
+        type: number
+        default: 5
+        description: 'Duración del scan en minutos'
+    secrets:
+      auth_token:
+        required: false
+        description: 'Token de autenticación para APIs protegidas'
+
+jobs:
+  zap-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup ZAP
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: ${{ inputs.base_url }}
+          cmd_options: |
+            -a
+            -d
+            -m ${{ inputs.scan_duration }}
+            -r report_html.html
+            -j report_json.json
+
+      - name: Generate metadata
+        run: |
+          cat > metadata.json << 'METADATA'
+          {
+            "fecha": "$(date -Iseconds)",
+            "ambiente": "${{ inputs.environment }}",
+            "urls_evaluadas": ["${{ inputs.base_url }}"],
+            "herramienta": "OWASP ZAP",
+            "version": "Baseline Scan",
+            "resultado": "ver report_json.json para vulnerabilidades"
+          }
+          METADATA
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dast-zap-${{ inputs.environment }}
+          path: |
+            report_html.html
+            report_json.json
+            metadata.json
+          retention-days: 90
